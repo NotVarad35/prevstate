@@ -6,6 +6,13 @@ from selenium.webdriver.common.by import By
 from selenium.webdriver.common.keys import Keys
 from selenium.webdriver.support.ui import WebDriverWait
 from selenium.webdriver.support import expected_conditions as EC
+import threading
+import time
+def launchsYoutubeMusic():
+        start = ytmusic()
+        ytmusicplaylist = "https://music.youtube.com/playlist?list=PL2JkVWjc3RwIe_sI4fXyUTPL9MYjpsZl_"
+        start.getplaylist(ytmusicplaylist)
+        start.shuffle()
 class ytmusic:
     def __init__(self):
         chromePath = r"C:\Program Files\Google\Chrome\Application\chrome.exe"
@@ -42,3 +49,11 @@ start= ytmusic()
 ytmusicplaylist = "https://music.youtube.com/playlist?list=PL2JkVWjc3RwIe_sI4fXyUTPL9MYjpsZl_"
 start.getplaylist(ytmusicplaylist)
 start.shuffle()
+
+# (Include your ytmusic class and other imports here)
+
+if __name__ == "__main__":
+    music_thread = threading.Thread(target=launchsYoutubeMusic)
+    music_thread.start()
+    time.sleep(1)
+    time.sleep(1)
