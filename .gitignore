@@ -1,0 +1,7 @@
+chromelocalhost/
+*.pyc
+/IronMan2audio.mp3
+/Iron Man 2 Sountrackvid.mp4
+__pycache__/
+/utils/__pycache__/
+.venv/
