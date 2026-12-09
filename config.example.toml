@@ -26,3 +26,8 @@ titles = ["^Picture-in-Picture$"]
 name = "web dev"
 cwd = "C:/projects/site"
 command = "npm run dev"
+
+[summary]             # optional local summary; leave model empty to always use the instant structured one
+model = ""            # e.g. "C:/models/Qwen3-0.6B-Q4_K_M.gguf" (sub-1.2B, CPU only)
+threads = 0           # 0 = half the cores
+max_tokens = 150

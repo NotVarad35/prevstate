@@ -75,3 +75,77 @@ def test_git_status_keeps_leading_space(tmp_path):
     subprocess.run(["git", "-C", str(tmp_path), "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "m"], check=True)
     (tmp_path / "f.txt").write_text("2")
     assert gitstate.repo_state(str(tmp_path))["status"] == [" M f.txt"]
+
+
+# ---- 3.2 llm ----
+from prevstate import llm  # noqa: E402
+from prevstate import snapshot  # noqa: E402
+from prevstate.providers import Provider  # noqa: E402
+from prevstate.providers.summarizer_provider import SummarizerProvider  # noqa: E402
+
+GOOD = ("<think>hmm</think>\nWhat was happening:\n- Fixing regex bug in parser\n\n**What happened:**\n"
+        "- Added tests\nNext steps:\n- Commit 2 files\n- Open PR")
+
+
+class FakeLlama:
+
+    def __init__(self, **kw):
+        FakeLlama.kw = kw
+        FakeLlama.alive = True
+
+    def create_chat_completion(self, messages, max_tokens, temperature):
+        FakeLlama.msgs, FakeLlama.max_tokens = messages, max_tokens
+        return {"choices": [{"message": {"content": FakeLlama.reply}}]}
+
+    def __del__(self):
+        FakeLlama.alive = False
+
+
+def test_parse_sections_handles_think_markdown_and_missing():
+    p = llm.parse_sections(GOOD)
+    assert p == {"doing": "- Fixing regex bug in parser", "done": "- Added tests", "todo": "- Commit 2 files\n- Open PR"}
+    assert llm.parse_sections("just chatter") is None
+
+
+def test_summarize_cpu_only_small_budget_and_unloads():
+    FakeLlama.reply = GOOD
+    cfg = {"summary": {"model": "m.gguf", "max_tokens": 150}}
+    out = llm.summarize("ctx text", cfg, FakeLlama)
+    assert out["mode"] == "llm" and "Fixing regex" in out["doing"]
+    assert FakeLlama.kw["n_gpu_layers"] == 0 and FakeLlama.kw["n_ctx"] <= 1024
+    assert FakeLlama.max_tokens == 150 and "/no_think" in FakeLlama.msgs[-1]["content"]
+    assert FakeLlama.alive is False                      # model released right after the call
+
+
+def test_summarize_unparseable_raises():
+    FakeLlama.reply = "no sections here"
+    with pytest.raises(ValueError):
+        llm.summarize("c", {"summary": {"model": "m"}}, FakeLlama)
+
+
+def test_available_reasons(tmp_path):
+    assert llm.available({})[1] == "no [summary] model configured"
+    assert "not found" in llm.available({"summary": {"model": str(tmp_path / "x.gguf")}})[1]
+
+
+class Ctx2(Provider):
+    name = "c"
+
+    def collect(self, snap, ctx):
+        return {"terminals": SNAP["terminals"], "git": SNAP["git"]}
+
+
+def test_provider_uses_llm_when_ai_on_else_no_ai():
+    FakeLlama.reply = GOOD
+    s = snapshot.collect_snapshot(providers=[Ctx2(), SummarizerProvider(FakeLlama)], cfg={}, ai=True)["summary"]
+    assert s["mode"] == "llm" and "Open PR" in s["todo"]
+    s = snapshot.collect_snapshot(providers=[Ctx2(), SummarizerProvider(FakeLlama)], cfg={}, ai=False)["summary"]
+    assert s["mode"] == "no-ai"
+
+
+def test_provider_falls_back_when_model_missing_or_broken():
+    s = snapshot.collect_snapshot(providers=[Ctx2(), SummarizerProvider()], cfg={}, ai=True)["summary"]
+    assert s["mode"] == "no-ai" and "no [summary] model" in s["ai_skipped"]
+    FakeLlama.reply = "garbage"
+    s = snapshot.collect_snapshot(providers=[Ctx2(), SummarizerProvider(FakeLlama)], cfg={}, ai=True)["summary"]
+    assert s["mode"] == "no-ai" and "ValueError" in s["ai_skipped"] and s["doing"]

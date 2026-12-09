@@ -33,6 +33,8 @@ def cmd_save(args):
     print(path)
     print(md)
     print(s["auto"])
+    if s.get("ai_skipped") and not args.no_ai:
+        print(f"(AI summary skipped: {s['ai_skipped']}; used the structured summary)")
     for k, t in (("doing", "What was happening"), ("done", "What happened"), ("todo", "Next steps")):
         if s.get(k):
             print(f"\n{t}:\n{s[k]}")

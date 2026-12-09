@@ -19,7 +19,7 @@ Work strictly one item at a time: implement -> test -> check off -> log in PROGR
 
 ## Phase 3 - summarizer, handoff card, dry-run, auto-save
 - [x] 3.1 Context collector (<~300 tokens) + `--no-ai` Markdown summary + interactive note
-- [ ] 3.2 Local CPU-only llama.cpp summarizer (sub-1.2B Q4_K_M GGUF), load on save then unload, 3-section template
+- [x] 3.2 Local CPU-only llama.cpp summarizer (sub-1.2B Q4_K_M GGUF), load on save then unload, 3-section template
 - [ ] 3.3 Handoff Card on restore (terminal dashboard)
 - [ ] 3.4 `--dry-run` for restore across every provider
 - [ ] 3.5 Crash-recovery auto-save (opt-in, only when layout changes, rotated)

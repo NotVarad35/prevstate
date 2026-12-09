@@ -15,6 +15,7 @@ DEFAULTS = {
         "triple": "none",
     },
     "restore": {"snapshot": "latest", "chrome": True, "terminals": True, "move_windows": True},
+    "summary": {"model": "", "threads": 0, "max_tokens": 150},
     "ignore": {"defaults": True, "names": [], "titles": []},
     "intro": {"volume": 70, "audio": "", "playlist": "", "urls": [], "wsl_command": ""},
 }
