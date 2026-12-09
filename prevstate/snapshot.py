@@ -57,7 +57,9 @@ def restore_snapshot(snap, move_windows=True, open_terminals=True, open_chrome=T
     opts = {"move_windows": move_windows, "open_terminals": open_terminals,
             "open_chrome": open_chrome, **extra}
     report = {"chrome": "skipped", "terminals": [], "window_moves": 0}
-    for p in providers if providers is not None else default_providers():
+    ordered = sorted(providers if providers is not None else default_providers(),
+                     key=lambda p: getattr(p, "restore_order", 50))
+    for p in ordered:
         try:
             report.update(p.restore(snap, ctx, run, opts) or {})
         except Exception as e:
