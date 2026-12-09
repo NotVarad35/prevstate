@@ -133,3 +133,46 @@ def test_terminal_restore_writes_scrollback_when_real(tmp_path, monkeypatch):
     snap = {"terminals": [{"shell": "pwsh.exe", "cwd": str(tmp_path), "scrollback": ["a", "b"]}]}
     tp.TerminalProvider().restore(snap, Context(), Runner(), {})
     assert (tmp_path / "prevstate" / "scrollback" / "term-0.txt").read_text().split() == ["a", "b"]
+
+
+# ---- 1.4 CLI ----
+from prevstate import cli, store  # noqa: E402
+
+
+@pytest.fixture
+def home(tmp_path, monkeypatch):
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    monkeypatch.setattr(cli, "collect_snapshot", lambda: snapshot.collect_snapshot(providers=[Fake()], cfg={}))
+    return tmp_path
+
+
+def test_cli_save_profile_note_markdown(home, capsys):
+    cli.main(["save", "--profile", "work", "--note", "fixing the parser", "--todo", "ship it", "--no-ai"])
+    p = home / "prevstate" / "profile-work.json"
+    assert p.exists() and p.with_suffix(".md").exists()
+    md = p.with_suffix(".md").read_text(encoding="utf-8")
+    assert "fixing the parser" in md and "ship it" in md
+    assert store.list_profiles() == ["work"]
+    snap, _ = store.load(str(store.resolve(None, "work")))
+    assert snap["summary"]["note"] == "fixing the parser"
+
+
+def test_cli_list_show_restore_latest_and_dry_run(home, capsys, monkeypatch):
+    cli.main(["save", "--out", "snapshot-20260101-000000.json"])
+    capsys.readouterr()
+    cli.main(["list"])
+    assert "snapshot-20260101-000000.json" in capsys.readouterr().out
+    cli.main(["show"])
+    assert "apps: 1" in capsys.readouterr().out
+    monkeypatch.setattr(subprocess, "Popen", lambda *a, **k: pytest.fail("spawned"))
+    monkeypatch.setattr(snapshot, "default_providers", lambda: [Fake()])
+    cli.main(["restore", "--dry-run"])
+    out = capsys.readouterr().out
+    assert "[dry-run] say hi" in out
+
+
+def test_profile_name_validation_and_no_snapshots(home):
+    with pytest.raises(ValueError):
+        store.profile_filename("../evil")
+    with pytest.raises(FileNotFoundError):
+        store.resolve(None, None)

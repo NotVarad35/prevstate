@@ -1,33 +1,43 @@
-"""CLI backend for future GUI: save/list/show/restore. No daemon, no polling."""
+"""CLI backend for the GUI and scripts: save/list/show/restore/clap. No daemon, no polling."""
 import argparse
 import json
 import sys
 
 from . import store
+from .render import to_markdown
 from .snapshot import collect_snapshot, restore_snapshot
-from . import store
 
 
 def cmd_save(args):
     snap = collect_snapshot()
-    if args.doing is not None:
-        snap["summary"]["doing"] = args.doing
-    if args.done is not None:
-        snap["summary"]["done"] = args.done
-    if args.todo is not None:
-        snap["summary"]["todo"] = args.todo
-    path = store.save(snap, args.out)
-    print(str(path))
-    print(snap["summary"]["auto"])
+    s = snap["summary"]
+    if args.note:
+        s["note"] = args.note
+    for k in ("doing", "done", "todo"):
+        v = getattr(args, k)
+        if v is not None:
+            s[k] = v
+    if args.profile:
+        out = store.profile_filename(args.profile)
+    else:
+        out = args.out
+    path = store.save(snap, out)
+    md = store.save_markdown(path, to_markdown(snap))
+    print(path)
+    print(md)
+    print(s["auto"])
 
 
 def cmd_list(_args):
     for p in store.list_snapshots():
         print(p.name)
+    profiles = store.list_profiles()
+    if profiles:
+        print("profiles: " + ", ".join(profiles))
 
 
 def cmd_show(args):
-    snap, path = store.load(args.name)
+    snap, path = store.load(str(store.resolve(args.name, args.profile)))
     print(f"# {path}")
     print(f"taken: {snap.get('taken_at')}")
     print(f"apps: {len(snap.get('apps', []))}  terminals: {len(snap.get('terminals', []))}  "
@@ -43,45 +53,52 @@ def cmd_clap(_args):
 
 
 def cmd_restore(args):
-    name = args.name
-    if name == "latest":
-        snaps = store.list_snapshots()
-        if not snaps:
-            sys.exit("no snapshots")
-        name = str(snaps[0])
-    snap, path = store.load(name)
+    snap, path = store.load(str(store.resolve(args.name, args.profile)))
     report = restore_snapshot(
         snap,
         move_windows=not args.no_move,
         open_terminals=not args.no_terminals,
         open_chrome=not args.no_chrome,
+        dry_run=args.dry_run,
+        say=print if args.dry_run else None,
     )
-    print(f"restored from {path.name}: {report}")
+    print(f"restored from {path.name}: " + json.dumps({k: v for k, v in report.items() if k != "actions"}))
 
 
 def build_parser():
     ap = argparse.ArgumentParser(prog="prevstate", description="Snapshot/restore machine state")
     sub = ap.add_subparsers(dest="cmd", required=True)
+
     s = sub.add_parser("save", help="take a snapshot and exit")
     s.add_argument("--out", default=None, help="output filename")
+    s.add_argument("--profile", default=None, help="save as a named profile (work, study, ...)")
+    s.add_argument("--note", default=None, help="your own brain-dump note")
+    s.add_argument("--no-ai", action="store_true", help="skip LLM summary (default until the summarizer lands)")
     s.add_argument("--doing", default=None)
     s.add_argument("--done", default=None)
     s.add_argument("--todo", default=None)
     s.set_defaults(fn=cmd_save)
-    l = sub.add_parser("list", help="list snapshots")
+
+    l = sub.add_parser("list", help="list snapshots and profiles")
     l.set_defaults(fn=cmd_list)
+
     sh = sub.add_parser("show", help="show a snapshot")
-    sh.add_argument("name", help="filename from list")
+    sh.add_argument("name", nargs="?", default="latest", help="filename, or 'latest'")
+    sh.add_argument("--profile", default=None)
     sh.add_argument("--json", action="store_true")
     sh.set_defaults(fn=cmd_show)
-    r = sub.add_parser("restore", help="relaunch terminals + chrome")
-    r.add_argument("name", help="filename from list")
-    c = sub.add_parser("clap", help="listen for claps, then run the configured action")
-    c.set_defaults(fn=cmd_clap)
+
+    r = sub.add_parser("restore", help="bring a snapshot back")
+    r.add_argument("name", nargs="?", default="latest", help="filename, or 'latest'")
+    r.add_argument("--profile", default=None)
+    r.add_argument("--dry-run", action="store_true", help="print every action, change nothing")
     r.add_argument("--no-chrome", action="store_true")
     r.add_argument("--no-terminals", action="store_true")
     r.add_argument("--no-move", action="store_true")
     r.set_defaults(fn=cmd_restore)
+
+    c = sub.add_parser("clap", help="listen for claps, then run the configured action")
+    c.set_defaults(fn=cmd_clap)
     return ap
 
 

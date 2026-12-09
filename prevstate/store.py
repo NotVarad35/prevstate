@@ -97,3 +97,37 @@ def delete(name_or_path):
         except Exception:
             continue
     return removed
+
+
+# ---- named profiles + latest + markdown companion ----
+import re  # noqa: E402
+
+_PROFILE_RE = re.compile(r"^[A-Za-z0-9._-]{1,40}$")
+
+
+def profile_filename(name):
+    if not _PROFILE_RE.match(name or ""):
+        raise ValueError("profile names: letters, digits, . _ - (max 40)")
+    return f"profile-{name}.json"
+
+
+def list_profiles():
+    return sorted(p.name[len("profile-"):-len(".json")] for p in snapshot_dir().glob("profile-*.json"))
+
+
+def resolve(name=None, profile=None):
+    """Pick a snapshot path: profile > explicit name ('latest' or None = newest)."""
+    if profile:
+        return snapshot_dir() / profile_filename(profile)
+    if name and name != "latest":
+        return snapshot_path(name)
+    snaps = list_snapshots()
+    if not snaps:
+        raise FileNotFoundError("no snapshots yet - run `prevstate save` first")
+    return snaps[0]
+
+
+def save_markdown(json_path, text):
+    p = Path(json_path).with_suffix(".md")
+    p.write_text(text, encoding="utf-8")
+    return p

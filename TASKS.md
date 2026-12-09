@@ -6,7 +6,7 @@ Work strictly one item at a time: implement -> test -> check off -> log in PROGR
 - [x] 1.1 Provider architecture (`prevstate/providers/`), `Runner` (dry-run capable), `Context`; refactor `snapshot.py` onto it (UI contract kept)
 - [x] 1.2 Windows provider: capture geometry + monitors, restore by matching windows and moving them (multi-monitor clamp fallback)
 - [x] 1.3 Terminal provider: cwd + venv/conda, scrollback (last 30 lines of history), restore with cd + re-activate + scrollback print
-- [ ] 1.4 CLI skeleton: save/list/show/restore with `--no-ai`, `--note`, `--profile`; Markdown companion file; human-readable JSON
+- [x] 1.4 CLI skeleton: save/list/show/restore with `--no-ai`, `--note`, `--profile`; Markdown companion file; human-readable JSON
 
 ## Phase 2 - browser bridge, git, editors, duplicate detection, ignore list
 - [ ] 2.1 App ignore list (defaults + config) applied on capture
