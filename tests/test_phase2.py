@@ -87,3 +87,62 @@ def test_windows_restore_runs_last():
             run.note("z")
     rep = snapshot.restore_snapshot({}, dry_run=True, providers=[Z(), A()], cfg={})
     assert [x.split("] ")[1] for x in rep["actions"]] == ["a", "z"]
+
+
+# ---- 2.3 browser bridge ----
+import json  # noqa: E402
+import struct  # noqa: E402
+
+from prevstate import firefox as FF  # noqa: E402
+
+
+def test_lz4_block_with_overlapping_match():
+    # literal "abc" + match(offset 3, len 6) -> "abcabcabc"
+    assert FF.lz4_block_decompress(bytes([0x32]) + b"abc" + bytes([3, 0]), 9) == b"abcabcabc"
+
+
+def test_mozlz4_roundtrip_literal_only(tmp_path):
+    payload = json.dumps({"windows": []}).encode()
+    block = bytes([min(len(payload), 15) << 4]) + (bytes([len(payload) - 15]) if len(payload) >= 15 else b"") + payload
+    f = tmp_path / "recovery.jsonlz4"
+    f.write_bytes(FF.MAGIC + struct.pack("<I", len(payload)) + block)
+    assert json.loads(FF.read_mozlz4(f)) == {"windows": []}
+
+
+def test_bad_files_rejected(tmp_path):
+    f = tmp_path / "x"
+    f.write_bytes(b"nope")
+    with pytest.raises(ValueError):
+        FF.read_mozlz4(f)
+    with pytest.raises(ValueError):
+        FF.lz4_block_decompress(bytes([0x12]) + b"a" + bytes([9, 0]))  # offset beyond output
+
+
+def test_parse_session_pinned_groups_windows():
+    doc = {"windows": [
+        {"groups": [{"id": "g1", "name": "Research"}],
+         "tabs": [{"index": 2, "pinned": True, "entries": [{"url": "https://old", "title": "o"},
+                                                          {"url": "https://mail.example", "title": "Mail"}]},
+                  {"index": 1, "groupId": "g1", "entries": [{"url": "https://a.example", "title": "A"}]},
+                  {"index": 1, "entries": [{"url": "about:newtab"}]}]},
+        {"tabs": [{"index": 1, "entries": [{"url": "https://b.example", "title": "B"}]}]}]}
+    t = FF.parse_session(doc, "p1")
+    assert [(x["url"], x["pinned"], x["group"], x["window"]) for x in t] == [
+        ("https://mail.example", True, "", 0), ("https://a.example", False, "Research", 0),
+        ("https://b.example", False, "", 1)]
+
+
+def test_restore_commands_one_per_window():
+    data = {"tabs": [{"url": "u1", "window": 0, "profile": "p"}, {"url": "u2", "window": 0, "profile": "p"},
+                     {"url": "u3", "window": 1, "profile": "p"}]}
+    assert FF.restore_commands(data, exe="ff") == [["ff", "-new-window", "u1", "u2"], ["ff", "-new-window", "u3"]]
+
+
+def test_browser_provider_restores_firefox_dry_run(monkeypatch):
+    from prevstate.providers.browser_provider import BrowserProvider
+
+    monkeypatch.setattr(FF, "firefox_exe_hint", lambda: "ff")
+    snap = {"firefox": {"tabs": [{"url": "u1", "window": 0, "profile": "p"}]}}
+    run = Runner(dry_run=True)
+    rep = BrowserProvider().restore(snap, Context(), run, {})
+    assert rep["firefox"] == "1 window(s)" and "ff -new-window u1" in run.log[-1]

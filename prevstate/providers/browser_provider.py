@@ -1,5 +1,6 @@
 """Browser tabs. Chromium via DevTools Protocol (needs --remote-debugging-port)."""
 from .. import chrome as chrome_mod
+from .. import firefox as firefox_mod
 from .base import Provider
 
 
@@ -7,9 +8,18 @@ class BrowserProvider(Provider):
     name = "browser"
 
     def collect(self, snap, ctx):
-        return {"chrome": chrome_mod.get_chrome_tabs()}
+        return {"chrome": chrome_mod.get_chrome_tabs(), "firefox": firefox_mod.get_firefox_tabs()}
 
     def restore(self, snap, ctx, run, opts):
+        report = self._restore_chrome(snap, run, opts)
+        if opts.get("open_chrome", True) and snap.get("firefox", {}).get("tabs"):
+            cmds = firefox_mod.restore_commands(snap["firefox"])
+            for c in cmds:
+                run.spawn(c, "firefox window")
+            report["firefox"] = f"{len(cmds)} window(s)"
+        return report
+
+    def _restore_chrome(self, snap, run, opts):
         if not opts.get("open_chrome", True):
             return {"chrome": "skipped"}
         tabs = snap.get("chrome", {}).get("tabs", [])

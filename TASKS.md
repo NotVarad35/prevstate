@@ -11,7 +11,7 @@ Work strictly one item at a time: implement -> test -> check off -> log in PROGR
 ## Phase 2 - browser bridge, git, editors, duplicate detection, ignore list
 - [x] 2.1 App ignore list (defaults + config) applied on capture
 - [x] 2.2 Duplicate detection: reuse running apps, launch only missing ones
-- [ ] 2.3 Browser bridge: Chromium CDP (exists) + Firefox `recovery.jsonlz4` (pinned tabs, windows) + restore
+- [x] 2.3 Browser bridge: Chromium CDP (exists) + Firefox `recovery.jsonlz4` (pinned tabs, windows) + restore
 - [ ] 2.4 Git state snapshot (branch, status --short, diff --stat, last 3 commits) for project dirs
 - [ ] 2.5 Editor deep state (VS Code/Cursor/VSCodium open folders, nvim session) + restore with paths
 - [ ] 2.6 Named profiles list + teardown mode (graceful close, dry-run safe)
