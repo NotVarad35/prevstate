@@ -32,8 +32,10 @@ class Runner:
 
 
 class Context:
-    def __init__(self, cfg=None):
+    def __init__(self, cfg=None, note="", ai=False):
         self.cfg = cfg or {}
+        self.note = note  # user's brain-dump, used by the summarizer
+        self.ai = ai      # True = try the local LLM, False = --no-ai
         self._pm = None
 
     def pid_meta(self):

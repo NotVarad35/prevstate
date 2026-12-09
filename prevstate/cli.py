@@ -8,11 +8,18 @@ from .render import to_markdown
 from .snapshot import collect_snapshot, restore_snapshot
 
 
+def _ask_note(args):
+    if args.note is not None or args.no_prompt or not sys.stdin or not sys.stdin.isatty():
+        return args.note or ""
+    try:
+        return input("Quick note on what you're doing (Enter to skip): ").strip()
+    except EOFError:
+        return ""
+
+
 def cmd_save(args):
-    snap = collect_snapshot()
+    snap = collect_snapshot(note=_ask_note(args), ai=not args.no_ai)
     s = snap["summary"]
-    if args.note:
-        s["note"] = args.note
     for k in ("doing", "done", "todo"):
         v = getattr(args, k)
         if v is not None:
@@ -26,6 +33,9 @@ def cmd_save(args):
     print(path)
     print(md)
     print(s["auto"])
+    for k, t in (("doing", "What was happening"), ("done", "What happened"), ("todo", "Next steps")):
+        if s.get(k):
+            print(f"\n{t}:\n{s[k]}")
 
 
 def cmd_list(_args):
@@ -75,7 +85,8 @@ def build_parser():
     s.add_argument("--out", default=None, help="output filename")
     s.add_argument("--profile", default=None, help="save as a named profile (work, study, ...)")
     s.add_argument("--note", default=None, help="your own brain-dump note")
-    s.add_argument("--no-ai", action="store_true", help="skip LLM summary (default until the summarizer lands)")
+    s.add_argument("--no-ai", action="store_true", help="skip the local LLM; instant structured summary")
+    s.add_argument("--no-prompt", action="store_true", help="don't ask for a note interactively")
     s.add_argument("--doing", default=None)
     s.add_argument("--done", default=None)
     s.add_argument("--todo", default=None)

@@ -11,8 +11,8 @@ from .providers import Context, Runner, default_providers
 SCHEMA_VERSION = 2
 
 
-def collect_snapshot(providers=None, cfg=None):
-    ctx = Context(cfg if cfg is not None else config.load())
+def collect_snapshot(providers=None, cfg=None, note="", ai=False):
+    ctx = Context(cfg if cfg is not None else config.load(), note=note, ai=ai)
     snap = {"version": SCHEMA_VERSION, "taken_at": datetime.now(timezone.utc).isoformat(),
             "host": platform.node(), "platform": sys.platform}
     errors = {}
@@ -23,7 +23,11 @@ def collect_snapshot(providers=None, cfg=None):
             errors[p.name] = f"{type(e).__name__}: {e}"
     if errors:
         snap["errors"] = errors
-    snap["summary"] = build_summary(snap.get("apps", []), snap.get("chrome", {}), snap.get("terminals", []))
+    base = build_summary(snap.get("apps", []), snap.get("chrome", {}), snap.get("terminals", []))
+    base.update(snap.get("summary") or {})  # summarizer provider fills doing/done/todo (+note/mode)
+    if note:
+        base["note"] = note
+    snap["summary"] = base
     return snap
 
 

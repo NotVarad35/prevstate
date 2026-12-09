@@ -142,7 +142,7 @@ from prevstate import cli, store  # noqa: E402
 @pytest.fixture
 def home(tmp_path, monkeypatch):
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
-    monkeypatch.setattr(cli, "collect_snapshot", lambda: snapshot.collect_snapshot(providers=[Fake()], cfg={}))
+    monkeypatch.setattr(cli, "collect_snapshot", lambda **k: snapshot.collect_snapshot(providers=[Fake()], cfg={}, **k))
     return tmp_path
 
 

@@ -4,10 +4,12 @@ import shutil
 import subprocess
 
 
-def _git(root, *args, timeout=4):
+def _git(root, *args, timeout=4, strip=True):
     r = subprocess.run(["git", "-C", root, *args], capture_output=True, text=True, timeout=timeout,
                        encoding="utf-8", errors="replace")
-    return r.stdout.strip() if r.returncode == 0 else ""
+    if r.returncode != 0:
+        return ""
+    return r.stdout.strip() if strip else r.stdout.rstrip()
 
 
 def repo_root(path):
@@ -21,7 +23,7 @@ def repo_root(path):
 
 
 def repo_state(root, commits=3, max_status=20):
-    status = _git(root, "status", "--short").splitlines()
+    status = _git(root, "status", "--short", strip=False).splitlines()
     diff = _git(root, "diff", "--stat").splitlines()
     return {
         "root": root,
