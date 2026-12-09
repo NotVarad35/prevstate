@@ -57,6 +57,8 @@ def restore_snapshot(snap, move_windows=True, open_terminals=True, open_chrome=T
     opts = {"move_windows": move_windows, "open_terminals": open_terminals,
             "open_chrome": open_chrome, **extra}
     report = {"chrome": "skipped", "terminals": [], "window_moves": 0}
+    if extra.get("teardown"):
+        report["closed"] = _teardown(ctx, run)
     ordered = sorted(providers if providers is not None else default_providers(),
                      key=lambda p: getattr(p, "restore_order", 50))
     for p in ordered:
@@ -66,3 +68,18 @@ def restore_snapshot(snap, move_windows=True, open_terminals=True, open_chrome=T
             report.setdefault("errors", {})[p.name] = f"{type(e).__name__}: {e}"
     report["actions"] = run.log
     return report
+
+
+def _teardown(ctx, run):
+    import time
+
+    from . import teardown as td
+    from . import windows as windows_mod
+
+    meta = ctx.pid_meta()
+    wins = [{**w, "name": meta.get(w["pid"], {}).get("name", "")} for w in windows_mod.enum_windows()]
+    closed = td.teardown(wins, run, ctx.cfg)
+    if closed and not run.dry_run:
+        time.sleep(2)  # let apps exit before restore relaunches (and before pid_meta goes stale)
+        ctx._pm = None
+    return closed

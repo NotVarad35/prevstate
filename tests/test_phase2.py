@@ -239,3 +239,36 @@ def test_vscode_projects_reads_storage(tmp_path, monkeypatch):
     monkeypatch.setattr(E, "settings_dir", lambda name: str(tmp_path / name))
     assert [x["editor"] for x in E.vscode_projects({"code.exe"})] == ["code"]
     assert E.vscode_projects({"notepad.exe"}) == []   # editor not running -> nothing recorded
+
+
+# ---- 2.6 profiles + teardown ----
+from prevstate import teardown as TD  # noqa: E402
+
+
+def test_teardown_plan_protects_self_keep_and_ignored():
+    wins = [{"hwnd": 1, "pid": 10, "name": "code.exe", "title": "proj"},
+            {"hwnd": 2, "pid": 11, "name": "explorer.exe", "title": "Downloads"},
+            {"hwnd": 3, "pid": 12, "name": "taskmgr.exe", "title": "Task Manager"},
+            {"hwnd": 4, "pid": 99, "name": "windowsterminal.exe", "title": "me"},
+            {"hwnd": 5, "pid": 13, "name": "slack.exe", "title": "Slack"}]
+    got = [w["hwnd"] for w in TD.plan(wins, {}, protect_pids={99})]
+    assert got == [1, 5]
+    assert [w["hwnd"] for w in TD.plan(wins, {"teardown": {"keep": ["slack.exe"]}}, {99})] == [1]
+
+
+def test_teardown_dry_run_closes_nothing(monkeypatch):
+    monkeypatch.setattr(TD, "close_window", lambda h: pytest.fail("closed in dry-run"))
+    run = Runner(dry_run=True)
+    titles = TD.teardown([{"hwnd": 1, "pid": 10, "name": "code.exe", "title": "proj"}], run, {}, protect_pids=set())
+    assert titles == ["proj"] and "close 'proj'" in run.log[0]
+
+
+def test_own_ancestors_include_self():
+    assert os.getpid() in TD.own_ancestor_pids()
+
+
+def test_restore_with_teardown_dry_run(monkeypatch):
+    monkeypatch.setattr(W, "enum_windows", lambda: [{"hwnd": 1, "pid": 4242, "title": "Doc", "rect": [0, 0, 1, 1]}])
+    monkeypatch.setattr(TD, "close_window", lambda h: pytest.fail("closed"))
+    rep = snapshot.restore_snapshot({}, dry_run=True, teardown=True, providers=[], cfg={})
+    assert rep["closed"] == ["Doc"] and "close 'Doc'" in rep["actions"][0]
