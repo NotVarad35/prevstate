@@ -1,4 +1,5 @@
 """Window inventory + geometry."""
+from .. import ignore as ignore_mod
 from .. import windows as windows_mod
 from .base import Provider
 
@@ -23,9 +24,10 @@ class WindowsProvider(Provider):
         return out
 
     def collect(self, snap, ctx):
+        rules = ignore_mod.build(ctx.cfg)
         apps = [{"title": w["title"], "rect": w["rect"], "pid": w["pid"], "exe": w["exe"],
                  "name": w["name"], "label": app_label(w["title"], w["rect"])}
-                for w in self.current_windows(ctx)]
+                for w in self.current_windows(ctx) if not ignore_mod.is_ignored(w, rules)]
         return {"apps": apps, "monitors": windows_mod.monitors()}
 
     def restore(self, snap, ctx, run, opts):

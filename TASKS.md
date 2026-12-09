@@ -9,7 +9,7 @@ Work strictly one item at a time: implement -> test -> check off -> log in PROGR
 - [x] 1.4 CLI skeleton: save/list/show/restore with `--no-ai`, `--note`, `--profile`; Markdown companion file; human-readable JSON
 
 ## Phase 2 - browser bridge, git, editors, duplicate detection, ignore list
-- [ ] 2.1 App ignore list (defaults + config) applied on capture
+- [x] 2.1 App ignore list (defaults + config) applied on capture
 - [ ] 2.2 Duplicate detection: reuse running apps, launch only missing ones
 - [ ] 2.3 Browser bridge: Chromium CDP (exists) + Firefox `recovery.jsonlz4` (pinned tabs, windows) + restore
 - [ ] 2.4 Git state snapshot (branch, status --short, diff --stat, last 3 commits) for project dirs

@@ -16,3 +16,8 @@ audio = "C:/path/to/IronMan2audio.mp3"
 playlist = "https://music.youtube.com/playlist?list=..."
 urls = ["https://www.youtube.com/"]
 wsl_command = "cd ~; fastfetch"
+
+[ignore]              # windows that never go into a snapshot (built-in list covers Task Manager, Settings, ...)
+defaults = true
+names = ["discord_overlay.exe"]
+titles = ["^Picture-in-Picture$"]
