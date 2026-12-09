@@ -3,3 +3,10 @@ pywin32>=300; sys_platform == "win32"
 # UI (you own this side): tray + windows
 pystray>=0.19
 pillow>=10.0
+
+# Clap trigger (prevstate.clap)
+clap-detector>=2.0.7
+pycaw
+pyautogui
+selenium
+tomli>=2.0; python_version < "3.11"

@@ -1,0 +1,18 @@
+# Copy to %APPDATA%\prevstate\config.toml (Windows) or ~/.config/prevstate/config.toml (Linux)
+[clap]
+device = 6            # run `python -c "import prevstate.clap.detector as d; d.printDeviceInfo()"` to list
+double = "restore"    # restore | intro | none
+triple = "none"
+
+[restore]
+snapshot = "latest"
+chrome = true
+terminals = true
+move_windows = true
+
+[intro]               # the old Iron Man startup, now optional
+volume = 70
+audio = "C:/path/to/IronMan2audio.mp3"
+playlist = "https://music.youtube.com/playlist?list=..."
+urls = ["https://www.youtube.com/"]
+wsl_command = "cd ~; fastfetch"

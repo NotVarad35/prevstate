@@ -37,8 +37,19 @@ def cmd_show(args):
         print(json.dumps(snap, indent=2)[:8000])
 
 
+def cmd_clap(_args):
+    from .clap.trigger import main as clap_main
+    clap_main()
+
+
 def cmd_restore(args):
-    snap, path = store.load(args.name)
+    name = args.name
+    if name == "latest":
+        snaps = store.list_snapshots()
+        if not snaps:
+            sys.exit("no snapshots")
+        name = str(snaps[0])
+    snap, path = store.load(name)
     report = restore_snapshot(
         snap,
         move_windows=not args.no_move,
@@ -65,6 +76,8 @@ def build_parser():
     sh.set_defaults(fn=cmd_show)
     r = sub.add_parser("restore", help="relaunch terminals + chrome")
     r.add_argument("name", help="filename from list")
+    c = sub.add_parser("clap", help="listen for claps, then run the configured action")
+    c.set_defaults(fn=cmd_clap)
     r.add_argument("--no-chrome", action="store_true")
     r.add_argument("--no-terminals", action="store_true")
     r.add_argument("--no-move", action="store_true")

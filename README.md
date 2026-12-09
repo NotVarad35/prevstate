@@ -95,3 +95,11 @@ Restore is relaunch, not hibernate: fresh shells in the same folder with the ven
 ### Power notes
 
 No daemon or watchers — collect runs once and exits. Imports of `psutil`/`pywin32` are lazy, process enumeration is a single pass, and Chrome is queried at most once per debug port.
+
+## Linux support (new, untested on real hardware)
+
+Linux uses `wmctrl` (X11) for window positions and `psutil` for terminal cwd and venv. Install with `sudo apt install wmctrl`. Wayland sessions can't list windows, so the apps list stays empty, but terminals and Chrome tabs still work. Restore opens whichever terminal emulator is found (`x-terminal-emulator`, gnome-terminal, konsole, kitty, and others), runs `cd`, re-activates the venv or conda env, and stays interactive. Snapshots live in `~/.local/share/prevstate`.
+
+## Clap trigger
+
+`python -m prevstate.cli clap` listens for claps and runs the actions set in `config.toml` (see `config.example.toml`).

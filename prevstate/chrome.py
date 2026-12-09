@@ -40,7 +40,7 @@ def _discover_ports():
         for p in psutil.process_iter(attrs=["name", "cmdline"]):
             try:
                 name = (p.info.get("name") or "").lower()
-                if name not in ("chrome.exe", "chrome"):
+                if name not in ("chrome.exe", "chrome", "google-chrome", "google-chrome-stable", "chromium", "chromium-browser"):
                     continue
                 cmd = p.info.get("cmdline") or []
                 port = _parse_debug_port(cmd)
@@ -99,7 +99,13 @@ def get_chrome_tabs(timeout=1.5, ports=None):
 def chrome_exe_hint():
     """Common Chrome locations; no registry walk on every call."""
     import os
+    import shutil
 
+    if os.name != "nt":
+        for c in ("google-chrome", "google-chrome-stable", "chromium", "chromium-browser", "chrome"):
+            if shutil.which(c):
+                return c
+        return "google-chrome"
     candidates = [
         os.path.expandvars(r"%ProgramFiles%\Google\Chrome\Application\chrome.exe"),
         os.path.expandvars(r"%ProgramFiles(x86)%\Google\Chrome\Application\chrome.exe"),

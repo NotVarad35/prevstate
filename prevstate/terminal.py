@@ -5,7 +5,14 @@ TERMINAL_EXES = {"windowsterminal.exe", "wtexe", "wt.exe", "openconsole.exe"}
 SHELL_EXES = {
     "powershell.exe", "pwsh.exe", "cmd.exe", "wsl.exe", "bash.exe",
     "ubuntu.exe", "python.exe", "pythonw.exe",
+    # Linux
+    "bash", "zsh", "fish", "sh", "dash",
 }
+LINUX_TERMINALS = {
+    "gnome-terminal-server", "gnome-terminal-", "konsole", "kitty", "alacritty", "xterm",
+    "xfce4-terminal", "tilix", "terminator", "wezterm-gui", "foot", "ptyxis", "tmux: server",
+}
+HISTORY_FILES = {"bash": "~/.bash_history", "zsh": "~/.zsh_history", "fish": "~/.local/share/fish/fish_history"}
 
 PS_HISTORY = os.path.expandvars(
     r"%APPDATA%\Microsoft\Windows\PowerShell\PSReadLine\ConsoleHost_history.txt"
@@ -48,7 +55,7 @@ def get_terminals():
     terminals = []
 
     wt_pids = {p.info["pid"] for p in procs
-               if (p.info.get("name") or "").lower() in TERMINAL_EXES}
+               if (p.info.get("name") or "").lower() in TERMINAL_EXES | LINUX_TERMINALS}
     wt_children = set()
     for pid in wt_pids:
         try:
@@ -93,6 +100,12 @@ def get_terminals():
         for t in terminals:
             if t["shell"] in ("powershell.exe", "pwsh.exe"):
                 t["history_tail"] = hist
+    for t in terminals:  # POSIX shells: history file is written on exit, so it may lag
+        f = HISTORY_FILES.get(t["shell"])
+        if f:
+            h = _history_tail(os.path.expanduser(f))
+            if h:
+                t["history_tail"] = h
     return terminals
 
 
@@ -102,9 +115,40 @@ def activate_command(shell, venv, conda):
     if not target:
         return ""
     s = shell.lower()
+    if s in ("bash", "zsh", "sh", "dash"):
+        if conda and not venv:
+            return f'conda activate "{conda}"'
+        return f'source "{target}/bin/activate"'
+    if s == "fish":
+        return f'source "{target}/bin/activate.fish"'
     if s in ("powershell.exe", "pwsh.exe"):
         return f'& "{target}\\Scripts\\Activate.ps1"'
     if s == "cmd.exe":
         return f'"{target}\\Scripts\\activate.bat"'
     # wsl/bash/python: best effort for Win venvs
     return f'source "{target}/Scripts/activate"'
+
+
+_LINUX_EMULATORS = [
+    # (binary, args before the command to run)
+    ("x-terminal-emulator", ["-e"]), ("gnome-terminal", ["--"]), ("konsole", ["-e"]),
+    ("kitty", []), ("alacritty", ["-e"]), ("xfce4-terminal", ["-x"]),
+    ("tilix", ["-e"]), ("wezterm", ["start", "--"]), ("foot", []), ("xterm", ["-e"]),
+]
+
+
+def linux_launch_cmd(shell, cwd, activate=""):
+    """Command list opening a terminal at cwd, running `activate`, then staying interactive."""
+    import shlex
+    import shutil
+
+    sh = shell if shell in ("bash", "zsh", "fish", "sh", "dash") else "bash"
+    inner = f"cd {shlex.quote(cwd)}"
+    if activate:
+        inner += f"; {activate}"
+    inner += f"; exec {sh}"
+    for binary, pre in _LINUX_EMULATORS:
+        exe = shutil.which(binary)
+        if exe:
+            return [exe, *pre, sh, "-c", inner]
+    return None
