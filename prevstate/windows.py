@@ -168,3 +168,91 @@ def _move_via_wmctrl(pid, rect, timeout_s):
                 return r.returncode == 0
         time.sleep(0.5)
     return False
+
+
+# ---- geometry helpers (restore side) --------------------------------------
+
+def monitors():
+    """[{rect:[l,t,r,b], primary:bool}]. Empty list = unknown (no clamping)."""
+    if IS_WIN:
+        try:
+            import win32api
+
+            out = []
+            for hmon, _dc, rc in win32api.EnumDisplayMonitors():
+                info = win32api.GetMonitorInfo(hmon)
+                out.append({"rect": list(rc), "primary": bool(info.get("Flags", 0) & 1)})
+            if out:
+                return out
+        except Exception:
+            pass
+        try:
+            u = ctypes.windll.user32
+            return [{"rect": [0, 0, u.GetSystemMetrics(0), u.GetSystemMetrics(1)], "primary": True}]
+        except Exception:
+            return []
+    return []
+
+
+def clamp_rect(rect, mons):
+    """Keep a saved rect reachable: if its center is on no current monitor
+    (e.g. secondary unplugged), move it onto the primary monitor, shrinking if needed."""
+    if not mons:
+        return list(rect)
+    x0, y0, x1, y1 = rect
+    cx, cy = (x0 + x1) // 2, (y0 + y1) // 2
+    for m in mons:
+        l, t, r, b = m["rect"]
+        if l <= cx < r and t <= cy < b:
+            return list(rect)
+    prim = next((m for m in mons if m.get("primary")), mons[0])
+    l, t, r, b = prim["rect"]
+    w, h = min(x1 - x0, r - l), min(y1 - y0, b - t)
+    nx, ny = l + min(40, (r - l) - w), t + min(40, (b - t) - h)
+    return [nx, ny, nx + w, ny + h]
+
+
+def match_windows(saved, current):
+    """Pair saved apps with currently open windows: same exe name, best title similarity.
+    Returns [(saved, current)]; each current window is used at most once."""
+    import difflib
+
+    used = set()
+    pairs = []
+    for s in saved:
+        sname = (s.get("name") or "").lower()
+        if not sname:
+            continue
+        cands = [c for c in current if (c.get("name") or "").lower() == sname and c["hwnd"] not in used]
+        if not cands:
+            continue
+        scored = sorted(((difflib.SequenceMatcher(None, s.get("title", ""), c["title"]).ratio(), i, c)
+                         for i, c in enumerate(cands)), key=lambda x: (-x[0], x[1]))
+        ratio, _, best = scored[0]
+        if len(cands) == 1 or ratio >= 0.4:
+            used.add(best["hwnd"])
+            pairs.append((s, best))
+    return pairs
+
+
+def move_hwnd(hwnd, rect):
+    """Move/resize one window by handle. Returns True on success."""
+    x0, y0, x1, y1 = rect
+    if IS_WIN:
+        try:
+            import win32con
+            import win32gui
+
+            if win32gui.IsIconic(hwnd) or win32gui.GetWindowPlacement(hwnd)[1] == win32con.SW_SHOWMAXIMIZED:
+                win32gui.ShowWindow(hwnd, win32con.SW_RESTORE)
+            win32gui.SetWindowPos(hwnd, 0, x0, y0, x1 - x0, y1 - y0, 0x0004)  # SWP_NOZORDER
+            return True
+        except Exception:
+            try:
+                return bool(ctypes.windll.user32.SetWindowPos(hwnd, 0, x0, y0, x1 - x0, y1 - y0, 0x0004))
+            except Exception:
+                return False
+    if shutil.which("wmctrl"):
+        return subprocess.run(["wmctrl", "-i", "-r", hex(hwnd), "-e",
+                               f"0,{x0},{y0},{x1 - x0},{y1 - y0}"]).returncode == 0
+    return False

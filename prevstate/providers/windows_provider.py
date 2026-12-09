@@ -14,15 +14,30 @@ def app_label(title, rect):
 class WindowsProvider(Provider):
     name = "windows"
 
-    def collect(self, snap, ctx):
+    def current_windows(self, ctx):
         meta = ctx.pid_meta()
-        apps = []
+        out = []
         for w in windows_mod.enum_windows():
             m = meta.get(w["pid"], {})
-            apps.append({"title": w["title"], "rect": w["rect"], "pid": w["pid"],
-                         "exe": m.get("exe", ""), "name": m.get("name", ""),
-                         "label": app_label(w["title"], w["rect"])})
-        return {"apps": apps}
+            out.append({**w, "exe": m.get("exe", ""), "name": m.get("name", "")})
+        return out
+
+    def collect(self, snap, ctx):
+        apps = [{"title": w["title"], "rect": w["rect"], "pid": w["pid"], "exe": w["exe"],
+                 "name": w["name"], "label": app_label(w["title"], w["rect"])}
+                for w in self.current_windows(ctx)]
+        return {"apps": apps, "monitors": windows_mod.monitors()}
 
     def restore(self, snap, ctx, run, opts):
-        return {"window_moves": 0}
+        if not opts.get("move_windows", True):
+            return {"window_moves": 0}
+        mons = windows_mod.monitors()
+        moved = 0
+        for saved, cur in windows_mod.match_windows(snap.get("apps", []), self.current_windows(ctx)):
+            rect = windows_mod.clamp_rect(saved["rect"], mons)
+            if rect == list(cur["rect"]):
+                continue
+            run.do(f"move '{cur['title'][:40]}' ({cur['name']}) -> {rect}",
+                   windows_mod.move_hwnd, cur["hwnd"], rect)
+            moved += 1
+        return {"window_moves": moved}

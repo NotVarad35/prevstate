@@ -45,3 +45,49 @@ def test_runner_real_spawn(monkeypatch):
     r = Runner()
     r.spawn(["x", 1], "d")
     assert calls == [["x", "1"]]
+
+
+# ---- 1.2 windows geometry ----
+from prevstate import windows as W  # noqa: E402
+
+TWO = [{"rect": [0, 0, 1920, 1080], "primary": True}, {"rect": [1920, 0, 3840, 1080], "primary": False}]
+ONE = TWO[:1]
+
+
+def test_clamp_keeps_reachable_rect():
+    assert W.clamp_rect([2000, 100, 2800, 700], TWO) == [2000, 100, 2800, 700]
+
+
+def test_clamp_moves_rect_from_unplugged_monitor():
+    assert W.clamp_rect([2000, 100, 2800, 700], ONE) == [40, 40, 840, 640]
+
+
+def test_clamp_shrinks_oversized_and_handles_unknown():
+    r = W.clamp_rect([5000, 0, 8000, 3000], ONE)
+    assert r[2] - r[0] <= 1920 and r[3] - r[1] <= 1080 and r[0] >= 0
+    assert W.clamp_rect([1, 2, 3, 4], []) == [1, 2, 3, 4]
+
+
+def test_match_windows_by_exe_and_title():
+    saved = [{"name": "chrome.exe", "title": "Docs - Chrome"}, {"name": "chrome.exe", "title": "Mail - Chrome"},
+             {"name": "gone.exe", "title": "x"}]
+    cur = [{"hwnd": 1, "name": "Chrome.exe", "title": "Mail - Chrome"},
+           {"hwnd": 2, "name": "chrome.exe", "title": "Docs - Chrome"}]
+    pairs = W.match_windows(saved, cur)
+    assert [(s["title"], c["hwnd"]) for s, c in pairs] == [("Docs - Chrome", 2), ("Mail - Chrome", 1)]
+
+
+def test_windows_provider_restore_moves_only_changed(monkeypatch):
+    from prevstate.providers import Context
+    from prevstate.providers.windows_provider import WindowsProvider
+
+    p = WindowsProvider()
+    monkeypatch.setattr(p, "current_windows", lambda ctx: [
+        {"hwnd": 7, "name": "a.exe", "title": "A", "rect": [0, 0, 10, 10], "pid": 1},
+        {"hwnd": 8, "name": "b.exe", "title": "B", "rect": [5, 5, 15, 15], "pid": 2}])
+    monkeypatch.setattr(W, "monitors", lambda: [])
+    snap = {"apps": [{"name": "a.exe", "title": "A", "rect": [100, 100, 200, 200]},
+                     {"name": "b.exe", "title": "B", "rect": [5, 5, 15, 15]}]}
+    run = Runner(dry_run=True)
+    rep = p.restore(snap, Context(), run, {})
+    assert rep["window_moves"] == 1 and "A" in run.log[0]
