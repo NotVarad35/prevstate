@@ -21,6 +21,6 @@ Work strictly one item at a time: implement -> test -> check off -> log in PROGR
 - [x] 3.1 Context collector (<~300 tokens) + `--no-ai` Markdown summary + interactive note
 - [x] 3.2 Local CPU-only llama.cpp summarizer (sub-1.2B Q4_K_M GGUF), load on save then unload, 3-section template
 - [x] 3.3 Handoff Card on restore (terminal dashboard)
-- [ ] 3.4 `--dry-run` for restore across every provider
+- [x] 3.4 `--dry-run` for restore across every provider
 - [ ] 3.5 Crash-recovery auto-save (opt-in, only when layout changes, rotated)
 - [ ] 3.6 Docs (README/AGENTS.md), full test run

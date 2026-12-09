@@ -8,12 +8,13 @@ from pathlib import Path
 RETAIN = 20
 
 
-def snapshot_dir():
+def snapshot_dir(create=True):
     if os.environ.get("LOCALAPPDATA"):
         d = Path(os.environ["LOCALAPPDATA"]) / "prevstate"
     else:  # Linux/macOS: XDG data dir
         d = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share") / "prevstate"
-    d.mkdir(parents=True, exist_ok=True)
+    if create:
+        d.mkdir(parents=True, exist_ok=True)
     return d
 
 

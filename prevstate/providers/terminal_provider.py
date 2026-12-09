@@ -43,7 +43,7 @@ class TerminalProvider(Provider):
             shell = t.get("shell", "powershell.exe")
             sb = t.get("scrollback") or []
             if sb and opts.get("scrollback", True):
-                path = Path(store.snapshot_dir()) / "scrollback" / f"term-{idx}.txt"
+                path = Path(store.snapshot_dir(create=False)) / "scrollback" / f"term-{idx}.txt"
                 show = terminal_mod.scrollback_command(shell, path)
                 if show:
                     run.do(f"write scrollback ({len(sb)} lines) -> {path.name}", _write_scrollback, sb, idx)

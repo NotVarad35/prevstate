@@ -183,3 +183,43 @@ def test_restore_prints_card_before_actions(tmp_path, monkeypatch, capsys):
     assert out.index("PREVSTATE HANDOFF") < out.index("restored from")
     cli.main(["restore", "--dry-run", "--no-card"])
     assert "PREVSTATE HANDOFF" not in capsys.readouterr().out
+
+
+# ---- 3.4 dry-run covers every provider ----
+def test_full_dry_run_touches_nothing_and_lists_every_kind(tmp_path, monkeypatch):
+    import os
+    import subprocess
+
+    from prevstate import teardown, windows as W
+    from prevstate.providers import terminal_provider as tp
+
+    boom = lambda *a, **k: pytest.fail("side effect during dry-run")
+    monkeypatch.setattr(subprocess, "Popen", boom)
+    monkeypatch.setattr(subprocess, "run", boom)
+    monkeypatch.setattr(W, "move_hwnd", boom)
+    monkeypatch.setattr(teardown, "close_window", boom)
+    monkeypatch.setattr(os, "startfile", boom, raising=False)
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    monkeypatch.setattr(W, "enum_windows", lambda: [
+        {"hwnd": 5, "pid": 4242, "title": "Slack", "rect": [0, 0, 5, 5]}])
+    monkeypatch.setattr(tp, "find_wt", lambda: "wt.exe")
+
+    app = tmp_path / "newapp.exe"
+    app.write_text("x")
+    snap = {
+        "apps": [{"name": "newapp.exe", "exe": str(app), "title": "New", "rect": [1, 1, 50, 50]}],
+        "terminals": [{"shell": "powershell.exe", "cwd": str(tmp_path), "venv": str(tmp_path / "v"),
+                       "scrollback": ["pytest"]}],
+        "chrome": {"cdp_available": True, "tabs": [{"url": "https://a.example", "profile": ""}]},
+        "firefox": {"tabs": [{"url": "https://b.example", "window": 0, "profile": "p"}]},
+        "editors": [{"editor": "code", "path": str(tmp_path / "proj"), "kind": "folder"}],
+        "services": [{"name": "web", "command": "npm run dev", "cwd": str(tmp_path)}],
+    }
+    rep = snapshot.restore_snapshot(snap, dry_run=True, teardown=True, cfg={})
+    text = "\n".join(rep["actions"])
+    for needle in ("close 'Slack'", "launch newapp.exe", "terminal powershell.exe", "write scrollback",
+                   "chrome profile", "firefox window", "open code", "would ask about 1 service"):
+        assert needle in text, needle
+    assert all(a.startswith("[dry-run]") for a in rep["actions"])
+    assert not (tmp_path / "prevstate").exists()          # nothing written to disk either
+    assert "errors" not in rep, rep.get("errors")
