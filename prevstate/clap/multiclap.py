@@ -2,7 +2,7 @@ import time
 import sys
 
 # dcDectected=""
-def detectdoubleclap():
+def detectdoubleclap(device=-1):
    global dcDectected
    dcDectected=""
    global tcdetected
@@ -12,7 +12,7 @@ def detectdoubleclap():
    thresholdBias = 6000
    lowcut=200               #< increase this to make claps detection more strict 
    highcut=3200             #< decrease this to make claps detection more strict
-   clapDetector = ClapDetector(inputDevice=-1, logLevel=10)
+   clapDetector = ClapDetector(inputDevice=device, logLevel=10)
    clapDetector.initAudio()
 
    try:

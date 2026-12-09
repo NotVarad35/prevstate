@@ -1,65 +1,69 @@
+"""Clap trigger: detect claps, then run a configured action (restore / intro)."""
 import os
-import time
-import threading
-from . import detector as clapDetector
-from ..hooks import ytmusic as ytm
-from . import multiclap as dc
 import subprocess
-from pycaw.pycaw import AudioUtilities
-import pyautogui
+import sys
+import threading
+import time
+import webbrowser
 
-def WslOpenAndRunCommands():
-    terminalpath = r"C:/Program Files/WindowsApps/Microsoft.WindowsTerminal_1.23.20211.0_x64__8wekyb3d8bbwe/wt.exe"
-    subprocess.run(['wt.exe', 'powershell.exe', '-NoExit', '-Command', 'wsl'])
-    time.sleep(2)
-    pyautogui.typewrite('cd ~; on; fastfetch')
-    pyautogui.press('enter')
+from .. import config, store
+from ..snapshot import restore_snapshot
 
-def SetVolumePercentage(percent):
-    percent = max(0.0, min(100.0, float(percent)))
-    device = AudioUtilities.GetSpeakers()
-    volume = device.EndpointVolume
-    scalar_value = percent / 100.0
-    volume.SetMasterVolumeLevelScalar(scalar_value, None)
-    print(f"Volume set to {percent}%")
 
-def launch_youtube_music():
-    music_bot = ytm.ytmusic()
-    ytmusicPlaylist = "https://music.youtube.com/playlist?list=PL2JkVWjc3RwIe_sI4fXyUTPL9MYjpsZl_"
-    music_bot.getplaylist(ytmusicPlaylist)
-    music_bot.shuffle()
+def set_volume(percent):
+    from pycaw.pycaw import AudioUtilities  # Windows only
+    dev = AudioUtilities.GetSpeakers()
+    dev.EndpointVolume.SetMasterVolumeLevelScalar(max(0, min(100, float(percent))) / 100.0, None)
 
-ChromePath = r"C:/Program Files/Google/Chrome/Application/chrome.exe"
-TerminalPath = r"C:/Program Files/WindowsApps/Microsoft.WindowsTerminal_1.23.20211.0_x64__8wekyb3d8bbwe/wt.exe"
-vscode = r"E:\softwares\Microsoft VS Code"
-ironmanthemebuturl="https://youtu.be/UvnWxN5bK68?si=qI3Jz3PGqvYkGfMW&t=4"
-ironmanthemebutaudio=r"Q:\projects\p2\tony\IronMan2audio.mp3"
-yt = "https://www.youtube.com/" 
-animepahe = "https://www.animepahe.pw/" 
-myanimelist = "https://myanimelist.net/animelist/NotVarad" 
 
-# print(clapDetector.printDeviceInfo())  # device is 6
-clapDetector.ClapDetector(inputDevice=6) # so puting 6 hehe
-dc.detectdoubleclap()
-if dc.dcDectected == "Success":
-    SetVolumePercentage(70)
-    os.startfile(ironmanthemebutaudio)
-    time.sleep(3)
-    music_thread = threading.Thread(target=launch_youtube_music)
-    music_thread.start()
-    subprocess.Popen([ChromePath, myanimelist, "--new-window"])
-    subprocess.Popen([ChromePath, animepahe, "--new-tab"])
-    subprocess.Popen([ChromePath, yt, "--new-tab"])
-    WslOpenAndRunCommands()
-    
-elif dc.tcdetected == "Success":
-    SetVolumePercentage(70)
-    subprocess.Popen([ChromePath, "https://www.youtube.com/watch?v=dQw4w9WgXcQ", "--new-window"])
+def run_restore(cfg):
+    r = cfg["restore"]
+    name = r.get("snapshot", "latest")
+    if name == "latest":
+        snaps = store.list_snapshots()
+        if not snaps:
+            print("No snapshots yet. Run `python -m prevstate.cli save` first.")
+            return
+        name = str(snaps[0])
+    snap, path = store.load(name)
+    report = restore_snapshot(snap, move_windows=r["move_windows"],
+                              open_terminals=r["terminals"], open_chrome=r["chrome"])
+    print(f"restored from {path.name}: {report}")
 
-'''
-chrome_path = "C:/Program Files/Google/Chrome/Application/chrome.exe"
-url = r"Q:\everything-sorted\music-video\Oshi no ko OP1 idol.mp4" # for opening a vid in browswer from internal file
-url1 = "https://www.youtube.com/watch?v=dQw4w9WgXcQ" # for opening a vid in browswer from yt
-subprocess.Popen([chrome_path, url, "--new-window"])
-os.startfile(r"Q:\everything-sorted\all-the-music-folders-i-created\japanesev2\034 - Nyanpasu.mp3") # for opening an audio in vlc
-'''
+
+def run_intro(cfg):
+    i = cfg["intro"]
+    if os.name == "nt" and i.get("volume") is not None:
+        set_volume(i["volume"])
+    if i.get("audio"):
+        os.startfile(i["audio"]) if os.name == "nt" else subprocess.Popen(["xdg-open", i["audio"]])
+        time.sleep(3)
+    if i.get("playlist"):
+        from ..hooks import ytmusic as ytm
+        def music():
+            bot = ytm.ytmusic()
+            bot.getplaylist(i["playlist"])
+            bot.shuffle()
+        threading.Thread(target=music, daemon=True).start()
+    for url in i.get("urls", []):
+        webbrowser.open(url)
+    if i.get("wsl_command"):
+        subprocess.Popen(["wt.exe", "wsl", "bash", "-lc", i["wsl_command"] + "; exec bash"])
+
+
+def run_action(name, cfg):
+    {"restore": run_restore, "intro": run_intro}.get(name, lambda c: None)(cfg)
+
+
+def main():
+    cfg = config.load()
+    from . import multiclap
+    multiclap.detectdoubleclap(device=cfg["clap"]["device"])
+    if multiclap.dcDectected == "Success":
+        run_action(cfg["clap"]["double"], cfg)
+    elif multiclap.tcdetected == "Success":
+        run_action(cfg["clap"]["triple"], cfg)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
