@@ -20,3 +20,8 @@ Thumbs.db
 
 # Local runs (snapshots live in %LOCALAPPDATA%\prevstate, not the repo)
 *.log
+chromelocalhost/
+*.pyc
+/IronMan2audio.mp3
+/Iron Man 2 Sountrackvid.mp4
+/utils/__pycache__/
