@@ -10,3 +10,8 @@ pycaw
 pyautogui
 selenium
 tomli>=2.0; python_version < "3.11"
+
+# Optional: local LLM summary (see README)
+# llama-cpp-python
+# Dev
+# pytest
