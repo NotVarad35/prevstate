@@ -1,3 +1,4 @@
+import os
 import subprocess
 
 import pytest
@@ -187,3 +188,54 @@ def test_git_state_non_repo_is_empty(tmp_path):
 def test_git_provider_uses_terminal_and_editor_dirs(tmp_path):
     snap = {"terminals": [{"cwd": "/a"}, {"cwd": "/a"}], "editors": [{"path": "/b"}]}
     assert git_provider.project_dirs(snap) == ["/a", "/b"]
+
+
+# ---- 2.5 editors ----
+from prevstate import editors as E  # noqa: E402
+from prevstate.providers.editor_provider import EditorProvider  # noqa: E402
+
+
+def test_uri_to_path():
+    import sys
+    p = E.uri_to_path("file:///c%3A/Users/A%20B/proj")
+    assert p and p.endswith("proj") and ("A B" in p)
+    assert E.uri_to_path("vscode-remote://ssh/x") is None
+    if sys.platform == "win32":
+        assert p.lower().startswith("c:")
+
+
+def test_parse_vscode_storage_dedupes_and_orders():
+    doc = {"windowsState": {"lastActiveWindow": {"folder": "file:///c%3A/p/one"},
+                            "openedWindows": [{"folder": "file:///c%3A/p/two"},
+                                              {"workspace": {"configPath": "file:///c%3A/p/x.code-workspace"}}]},
+           "backupWorkspaces": {"folders": [{"folderUri": "file:///c%3A/p/one"}, {"folderUri": "vscode-remote://h/z"}]}}
+    out = E.parse_vscode_storage(doc)
+    assert [(os.path.basename(o["path"]), o["kind"]) for o in out] == [
+        ("two", "folder"), ("x.code-workspace", "workspace"), ("one", "folder")]
+
+
+def test_launch_command_and_already_open():
+    assert E.launch_command({"editor": "code", "path": "/p"}, "C:/code.cmd") == ["C:/code.cmd", "/p"]
+    assert E.launch_command({"editor": "nvim", "session": "s.vim", "path": "/p"}) == ["nvim", "-S", "s.vim"]
+    assert E.launch_command({"editor": "nvim", "files": ["a.py"], "path": "/p"}) == ["nvim", "a.py"]
+    assert E.already_open({"path": "/x/myproj"}, ["a", "myproj - Visual Studio Code"])
+    assert not E.already_open({"path": "/x/other"}, ["myproj - Visual Studio Code"])
+
+
+def test_editor_provider_restore_reuses_open_and_opens_missing(monkeypatch):
+    monkeypatch.setattr(W, "enum_windows", lambda: [{"title": "alpha - Visual Studio Code"}])
+    snap = {"editors": [{"editor": "code", "path": "/w/alpha", "kind": "folder"},
+                        {"editor": "code", "path": "/w/beta", "kind": "folder"}]}
+    run = Runner(dry_run=True)
+    rep = EditorProvider().restore(snap, Context(), run, {})
+    assert len(rep["editors"]) == 1 and rep["editors"][0].endswith("beta")
+    assert any("already open" in l for l in run.log)
+
+
+def test_vscode_projects_reads_storage(tmp_path, monkeypatch):
+    d = tmp_path / "Code" / "User" / "globalStorage"
+    d.mkdir(parents=True)
+    (d / "storage.json").write_text(json.dumps({"windowsState": {"lastActiveWindow": {"folder": "file:///c%3A/p/one"}}}))
+    monkeypatch.setattr(E, "settings_dir", lambda name: str(tmp_path / name))
+    assert [x["editor"] for x in E.vscode_projects({"code.exe"})] == ["code"]
+    assert E.vscode_projects({"notepad.exe"}) == []   # editor not running -> nothing recorded
