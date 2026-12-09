@@ -149,3 +149,37 @@ def test_provider_falls_back_when_model_missing_or_broken():
     FakeLlama.reply = "garbage"
     s = snapshot.collect_snapshot(providers=[Ctx2(), SummarizerProvider(FakeLlama)], cfg={}, ai=True)["summary"]
     assert s["mode"] == "no-ai" and "ValueError" in s["ai_skipped"] and s["doing"]
+
+
+# ---- 3.3 handoff card ----
+from prevstate.card import render_card  # noqa: E402
+
+
+def test_card_is_a_clean_box_with_all_sections():
+    snap = {"taken_at": "2026-12-09T19:00:00+00:00",
+            "summary": {"note": "fixing regex bug", "doing": "- Working in parser", "done": "- Added tests " + "x" * 200,
+                        "todo": "- Commit 2 files"},
+            "git": [{"root": "/w/parser", "branch": "fix", "dirty": 2}], "terminals": [{}], "chrome": {"tabs": [{}, {}]}}
+    c = render_card(snap, width=60)
+    lines = c.splitlines()
+    assert len({len(l) for l in lines}) == 1 and len(lines[0]) == 60       # perfectly rectangular
+    for needle in ("2026-12-09 19:00:00", "YOUR NOTE", "WHAT WAS HAPPENING", "WHAT HAPPENED", "NEXT STEPS",
+                   "/w/parser [fix] 2 uncommitted", "1 terminals, 2 tabs"):
+        assert needle in c, needle
+
+
+def test_card_falls_back_to_overview_and_handles_empty():
+    assert "OVERVIEW" in render_card({"summary": {"auto": "Apps: a(1)"}}, width=50)
+    assert "(no summary was saved)" in render_card({}, width=50)
+
+
+def test_restore_prints_card_before_actions(tmp_path, monkeypatch, capsys):
+    from prevstate import cli, store
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    store.save({"taken_at": "2026-01-01T00:00:00", "summary": {"doing": "- hi"}}, "snapshot-1.json")
+    monkeypatch.setattr(snapshot, "default_providers", lambda: [])
+    cli.main(["restore", "--dry-run"])
+    out = capsys.readouterr().out
+    assert out.index("PREVSTATE HANDOFF") < out.index("restored from")
+    cli.main(["restore", "--dry-run", "--no-card"])
+    assert "PREVSTATE HANDOFF" not in capsys.readouterr().out

@@ -4,6 +4,7 @@ import json
 import sys
 
 from . import store
+from .card import render_card
 from .render import to_markdown
 from .snapshot import collect_snapshot, restore_snapshot
 
@@ -66,6 +67,8 @@ def cmd_clap(_args):
 
 def cmd_restore(args):
     snap, path = store.load(str(store.resolve(args.name, args.profile)))
+    if not args.no_card:
+        print(render_card(snap), flush=True)  # shown first, while apps launch and windows settle
     report = restore_snapshot(
         snap,
         move_windows=not args.no_move,
@@ -111,6 +114,7 @@ def build_parser():
                    help="first ask the current workspace's windows to close (graceful; use --dry-run to preview)")
     r.add_argument("--services", choices=["ask", "yes", "no"], default="ask",
                    help="restart dev servers: ask each (default), yes to all, no")
+    r.add_argument("--no-card", action="store_true", help="don't print the handoff card")
     r.add_argument("--no-chrome", action="store_true")
     r.add_argument("--no-terminals", action="store_true")
     r.add_argument("--no-move", action="store_true")
