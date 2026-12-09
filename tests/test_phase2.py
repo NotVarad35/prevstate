@@ -272,3 +272,59 @@ def test_restore_with_teardown_dry_run(monkeypatch):
     monkeypatch.setattr(TD, "close_window", lambda h: pytest.fail("closed"))
     rep = snapshot.restore_snapshot({}, dry_run=True, teardown=True, providers=[], cfg={})
     assert rep["closed"] == ["Doc"] and "close 'Doc'" in rep["actions"][0]
+
+
+# ---- 2.7 services ----
+from prevstate import config as C  # noqa: E402
+from prevstate import services as S  # noqa: E402
+from prevstate.providers.service_provider import ServiceProvider  # noqa: E402
+
+
+def test_match_service():
+    for c in ("node npm run dev", "python -m uvicorn app:app", "docker compose up -d", "python manage.py runserver",
+              "node C:\\x\\vite\\bin\\vite.js"):
+        assert S.match_service(c), c
+    assert not S.match_service("python script.py") and not S.match_service("code .")
+
+
+def test_declared_and_merge():
+    cfg = {"services": [{"name": "web", "cwd": "/w", "command": "npm run dev"}, {"name": "bad"}]}
+    d = S.declared(cfg)
+    assert len(d) == 1 and d[0]["source"] == "declared"
+    merged = S.merge([{"command": "npm run dev", "name": "x"}, {"command": "flask run", "name": "f"}], d)
+    assert [m["command"] for m in merged] == ["npm run dev", "flask run"] and merged[0]["source"] == "declared"
+
+
+def test_choose_modes():
+    items = [{"name": "a", "command": "ca"}, {"name": "b", "command": "cb"}]
+    assert S.choose(items, "no", lambda p: True) == []
+    assert S.choose(items, "yes", lambda p: False) == items
+    assert S.choose(items, "ask", lambda p: "'b'" in p) == [items[1]]
+
+
+def test_provider_asks_then_spawns_only_approved(monkeypatch):
+    calls = []
+    monkeypatch.setattr(subprocess, "Popen", lambda argv, **k: calls.append(argv) or object())
+    snap = {"services": [{"name": "a", "command": "npm run dev", "cwd": "."},
+                         {"name": "b", "command": "flask run", "cwd": "."}]}
+    prov = ServiceProvider(ask=lambda p: "'a'" in p)
+    rep = prov.restore(snap, Context(), Runner(), {"services": "ask"})
+    assert rep["services"] == ["a"] and len(calls) == 1 and "npm run dev" in " ".join(calls[0])
+
+
+def test_provider_dry_run_and_noninteractive(monkeypatch):
+    monkeypatch.setattr(subprocess, "Popen", lambda *a, **k: pytest.fail("spawned"))
+    snap = {"services": [{"name": "a", "command": "npm run dev"}]}
+    run = Runner(dry_run=True)
+    assert ServiceProvider().restore(snap, Context(), run, {})["services"] == ["a"]
+    # real run with no tty (pytest captures stdin) must not restart anything on its own
+    assert ServiceProvider().restore(snap, Context(), Runner(), {"services": "ask"})["services"] == []
+
+
+def test_config_accepts_array_of_tables(tmp_path, monkeypatch):
+    f = tmp_path / "prevstate" / "config.toml"
+    f.parent.mkdir()
+    f.write_text('[[services]]\nname="w"\ncommand="npm run dev"\n[clap]\ndevice=3\n')
+    monkeypatch.setattr(C, "config_path", lambda: f)
+    cfg = C.load()
+    assert cfg["services"][0]["command"] == "npm run dev" and cfg["clap"]["device"] == 3 and cfg["clap"]["double"] == "restore"

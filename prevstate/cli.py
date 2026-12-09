@@ -61,6 +61,7 @@ def cmd_restore(args):
         open_chrome=not args.no_chrome,
         dry_run=args.dry_run,
         teardown=args.teardown,
+        services=args.services,
         say=print if args.dry_run else None,
     )
     print(f"restored from {path.name}: " + json.dumps({k: v for k, v in report.items() if k != "actions"}))
@@ -95,6 +96,8 @@ def build_parser():
     r.add_argument("--dry-run", action="store_true", help="print every action, change nothing")
     r.add_argument("--teardown", action="store_true",
                    help="first ask the current workspace's windows to close (graceful; use --dry-run to preview)")
+    r.add_argument("--services", choices=["ask", "yes", "no"], default="ask",
+                   help="restart dev servers: ask each (default), yes to all, no")
     r.add_argument("--no-chrome", action="store_true")
     r.add_argument("--no-terminals", action="store_true")
     r.add_argument("--no-move", action="store_true")

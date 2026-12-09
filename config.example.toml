@@ -21,3 +21,8 @@ wsl_command = "cd ~; fastfetch"
 defaults = true
 names = ["discord_overlay.exe"]
 titles = ["^Picture-in-Picture$"]
+
+[[services]]          # declared long-running commands; restore asks before restarting each
+name = "web dev"
+cwd = "C:/projects/site"
+command = "npm run dev"

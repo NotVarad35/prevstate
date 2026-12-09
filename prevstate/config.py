@@ -35,5 +35,8 @@ def load():
         with open(p, "rb") as f:
             user = tomllib.load(f)
         for section, vals in user.items():
-            cfg.setdefault(section, {}).update(vals)
+            if isinstance(vals, dict):
+                cfg.setdefault(section, {}).update(vals)
+            else:
+                cfg[section] = vals  # arrays of tables, e.g. [[services]]
     return cfg

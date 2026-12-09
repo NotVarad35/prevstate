@@ -15,7 +15,7 @@ Work strictly one item at a time: implement -> test -> check off -> log in PROGR
 - [x] 2.4 Git state snapshot (branch, status --short, diff --stat, last 3 commits) for project dirs
 - [x] 2.5 Editor deep state (VS Code/Cursor/VSCodium open folders, nvim session) + restore with paths
 - [x] 2.6 Named profiles list + teardown mode (graceful close, dry-run safe)
-- [ ] 2.7 Background service / dev-server hooks (detect + declare, ask before restart)
+- [x] 2.7 Background service / dev-server hooks (detect + declare, ask before restart)
 
 ## Phase 3 - summarizer, handoff card, dry-run, auto-save
 - [ ] 3.1 Context collector (<~300 tokens) + `--no-ai` Markdown summary + interactive note
