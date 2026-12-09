@@ -1,5 +1,10 @@
 """Window enumeration: one EnumWindows pass. pywin32 preferred, ctypes fallback."""
 import ctypes
+import shutil
+import subprocess
+import sys
+
+IS_WIN = sys.platform == "win32"
 
 
 def _enum_via_pywin32():
@@ -69,8 +74,39 @@ def _enum_via_ctypes():
     return out
 
 
+def parse_wmctrl(text):
+    """Parse `wmctrl -lGp` output: id desktop pid x y w h host title..."""
+    out = []
+    for line in text.splitlines():
+        parts = line.split(None, 8)
+        if len(parts) < 9:
+            continue
+        wid, desktop, pid, x, y, w, h, _host, title = parts
+        try:
+            x, y, w, h, pid = int(x), int(y), int(w), int(h), int(pid)
+        except ValueError:
+            continue
+        if desktop == "-1" or w <= 0 or h <= 0 or not title.strip():
+            continue  # -1 = sticky desktop/panel windows
+        out.append({"hwnd": int(wid, 16), "title": title[:256],
+                    "rect": [x, y, x + w, y + h], "pid": pid})
+    return out
+
+
+def _enum_via_wmctrl():
+    if not shutil.which("wmctrl"):
+        return []  # Wayland or wmctrl missing: apps list stays empty, rest still works
+    r = subprocess.run(["wmctrl", "-lGp"], capture_output=True, text=True, timeout=5)
+    return parse_wmctrl(r.stdout)
+
+
 def enum_windows():
     """Single enumeration pass. Never polls; caller decides frequency."""
+    if not IS_WIN:
+        try:
+            return _enum_via_wmctrl()
+        except Exception:
+            return []
     try:
         return _enum_via_pywin32()
     except Exception:
@@ -81,6 +117,8 @@ def move_window(pid, title_hint, rect, timeout_s=10):
     """Best-effort move of a restored window. Short poll, then give up (low power)."""
     import time
 
+    if not IS_WIN:
+        return _move_via_wmctrl(pid, rect, timeout_s)
     try:
         import win32gui
         import win32process
@@ -111,5 +149,22 @@ def move_window(pid, title_hint, rect, timeout_s=10):
                 return True
             except Exception:
                 return False
+        time.sleep(0.5)
+    return False
+
+
+def _move_via_wmctrl(pid, rect, timeout_s):
+    import time
+
+    if not shutil.which("wmctrl"):
+        return False
+    deadline = time.time() + timeout_s
+    while time.time() < deadline:
+        for w in _enum_via_wmctrl():
+            if w["pid"] == pid:
+                x0, y0, x1, y1 = rect
+                r = subprocess.run(["wmctrl", "-i", "-r", hex(w["hwnd"]), "-e",
+                                    f"0,{x0},{y0},{x1 - x0},{y1 - y0}"])
+                return r.returncode == 0
         time.sleep(0.5)
     return False

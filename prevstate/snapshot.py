@@ -117,7 +117,7 @@ def restore_snapshot(snap, move_windows=True, open_terminals=True, open_chrome=T
             report["chrome"] = "no urls (CDP off at snapshot?)" if not snap.get("chrome", {}).get("cdp_available") else "no tabs"
 
     if open_terminals:
-        wt = _find_wt()
+        wt = _find_wt() if os.name == "nt" else None
         for t in snap.get("terminals", [])[:10]:
             cwd = t.get("cwd") or os.path.expanduser("~")
             if not os.path.isdir(cwd):
@@ -125,7 +125,13 @@ def restore_snapshot(snap, move_windows=True, open_terminals=True, open_chrome=T
             act = terminal_mod.activate_command(t.get("shell", ""), t.get("venv", ""), t.get("conda", ""))
             shell = t.get("shell", "powershell.exe")
             try:
-                if wt:
+                if os.name != "nt":
+                    cmd = terminal_mod.linux_launch_cmd(shell, cwd, act)
+                    if not cmd:
+                        report["terminals"].append("no terminal emulator found")
+                        continue
+                    subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                elif wt:
                     # wt new-tab keeps one Terminal window (cheaper than N windows).
                     cmd = [wt, "new-tab", "-d", cwd]
                     if act:
