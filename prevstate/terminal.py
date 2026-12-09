@@ -22,7 +22,10 @@ PS_HISTORY5 = os.path.expandvars(
 )
 
 
-def _history_tail(path, n=20):
+SCROLLBACK_LINES = 30
+
+
+def _history_tail(path, n=SCROLLBACK_LINES):
     try:
         with open(path, "r", encoding="utf-8", errors="replace") as f:
             lines = f.read().splitlines()
@@ -100,12 +103,14 @@ def get_terminals():
         for t in terminals:
             if t["shell"] in ("powershell.exe", "pwsh.exe"):
                 t["history_tail"] = hist
+                t["scrollback"] = hist
     for t in terminals:  # POSIX shells: history file is written on exit, so it may lag
         f = HISTORY_FILES.get(t["shell"])
         if f:
             h = _history_tail(os.path.expanduser(f))
             if h:
                 t["history_tail"] = h
+                t["scrollback"] = h
     return terminals
 
 
@@ -152,3 +157,24 @@ def linux_launch_cmd(shell, cwd, activate=""):
         if exe:
             return [exe, *pre, sh, "-c", inner]
     return None
+
+
+def scrollback_command(shell, path):
+    """Shell snippet that prints the saved scrollback file. Empty if unsupported."""
+    s = shell.lower()
+    q = str(path)
+    if s in ("powershell.exe", "pwsh.exe"):
+        return "Write-Host '--- prevstate: last commands ---' -ForegroundColor DarkGray; "                f"Get-Content -LiteralPath '{q}'"
+    if s in ("bash", "zsh", "sh", "dash", "fish"):
+        return f"echo '--- prevstate: last commands ---'; cat '{q}'"
+    return ""
+
+
+def shell_args(shell, command):
+    """Args that run `command` then keep the shell interactive."""
+    s = shell.lower()
+    if s == "cmd.exe":
+        return ["/k", command]
+    if s in ("powershell.exe", "pwsh.exe"):
+        return ["-NoExit", "-Command", command]
+    return ["-c", f"{command}; exec {shell}"]

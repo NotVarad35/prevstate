@@ -91,3 +91,45 @@ def test_windows_provider_restore_moves_only_changed(monkeypatch):
     run = Runner(dry_run=True)
     rep = p.restore(snap, Context(), run, {})
     assert rep["window_moves"] == 1 and "A" in run.log[0]
+
+
+# ---- 1.3 terminal ----
+from prevstate import terminal as T  # noqa: E402
+
+
+def test_shell_args_and_scrollback_command():
+    assert T.shell_args("cmd.exe", "x") == ["/k", "x"]
+    assert T.shell_args("pwsh.exe", "x") == ["-NoExit", "-Command", "x"]
+    assert T.shell_args("bash", "x") == ["-c", "x; exec bash"]
+    assert "Get-Content" in T.scrollback_command("powershell.exe", "C:/a.txt")
+    assert T.scrollback_command("cmd.exe", "a") == ""
+
+
+def test_terminal_restore_dry_run_has_cd_venv_scrollback(tmp_path, monkeypatch):
+    from prevstate.providers import Context
+    from prevstate.providers import terminal_provider as tp
+
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    monkeypatch.setattr(tp, "find_wt", lambda: "wt.exe")
+    monkeypatch.setattr(tp.os, "name", "nt")
+    venv = tmp_path / "venv"
+    snap = {"terminals": [{"shell": "powershell.exe", "cwd": str(tmp_path), "venv": str(venv),
+                           "conda": "", "scrollback": ["git status", "pytest -q"]}]}
+    run = Runner(dry_run=True)
+    tp.TerminalProvider().restore(snap, Context(), run, {})
+    line = " ".join(run.log)
+    assert "new-tab" in line and str(tmp_path) in line and "Activate.ps1" in line and "Get-Content" in line
+    assert not (tmp_path / "prevstate" / "scrollback").exists()  # dry-run writes nothing
+
+
+def test_terminal_restore_writes_scrollback_when_real(tmp_path, monkeypatch):
+    from prevstate.providers import Context
+    from prevstate.providers import terminal_provider as tp
+
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    monkeypatch.setattr(tp, "find_wt", lambda: None)
+    monkeypatch.setattr(tp.os, "name", "nt")
+    monkeypatch.setattr(subprocess, "Popen", lambda *a, **k: object())
+    snap = {"terminals": [{"shell": "pwsh.exe", "cwd": str(tmp_path), "scrollback": ["a", "b"]}]}
+    tp.TerminalProvider().restore(snap, Context(), Runner(), {})
+    assert (tmp_path / "prevstate" / "scrollback" / "term-0.txt").read_text().split() == ["a", "b"]
