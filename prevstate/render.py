@@ -19,6 +19,14 @@ def to_markdown(snap):
             env = t.get("venv") or t.get("conda")
             out.append(f"- `{t.get('shell')}` in `{t.get('cwd')}`" + (f" (env `{env}`)" if env else ""))
         out.append("")
+    for g in snap.get("git", []):
+        out.append(f"## Git: `{g['root']}` on `{g['branch']}`")
+        if g.get("dirty"):
+            out.append(f"{g['dirty']} uncommitted: " + ", ".join(f"`{x}`" for x in g["status"][:8]))
+        if g.get("diff_stat"):
+            out.append(g["diff_stat"])
+        out += [f"- {c}" for c in g.get("commits", [])]
+        out.append("")
     tabs = snap.get("chrome", {}).get("tabs", [])
     if tabs:
         out.append("## Browser tabs")

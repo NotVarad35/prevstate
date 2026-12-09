@@ -146,3 +146,44 @@ def test_browser_provider_restores_firefox_dry_run(monkeypatch):
     run = Runner(dry_run=True)
     rep = BrowserProvider().restore(snap, Context(), run, {})
     assert rep["firefox"] == "1 window(s)" and "ff -new-window u1" in run.log[-1]
+
+
+# ---- 2.4 git ----
+from prevstate import gitstate  # noqa: E402
+from prevstate.providers import git_provider  # noqa: E402
+
+
+def _repo(tmp_path):
+    def g(*a):
+        subprocess.run(["git", "-C", str(tmp_path), "-c", "user.name=t", "-c", "user.email=t@t", *a],
+                       check=True, capture_output=True)
+    g("init", "-q", "-b", "main")
+    (tmp_path / "a.txt").write_text("1\n")
+    g("add", ".")
+    g("commit", "-q", "-m", "first commit")
+    (tmp_path / "a.txt").write_text("1\n2\n")
+    g("commit", "-q", "-am", "second commit")
+    (tmp_path / "a.txt").write_text("1\n2\n3\n")        # unstaged change
+    (tmp_path / "new.txt").write_text("x")               # untracked
+    return tmp_path
+
+
+def test_git_state_in_real_repo(tmp_path):
+    repo = _repo(tmp_path)
+    sub = repo / "sub"
+    sub.mkdir()
+    st = gitstate.get_git_state([str(sub), str(repo), str(tmp_path / "nope")])
+    assert len(st) == 1                                   # subdir + root dedupe to one repo
+    s = st[0]
+    assert s["branch"] == "main" and s["dirty"] == 2
+    assert any("a.txt" in x for x in s["status"]) and "1 file changed" in s["diff_stat"]
+    assert s["commits"] == ["second commit", "first commit"]
+
+
+def test_git_state_non_repo_is_empty(tmp_path):
+    assert gitstate.get_git_state([str(tmp_path)]) == []
+
+
+def test_git_provider_uses_terminal_and_editor_dirs(tmp_path):
+    snap = {"terminals": [{"cwd": "/a"}, {"cwd": "/a"}], "editors": [{"path": "/b"}]}
+    assert git_provider.project_dirs(snap) == ["/a", "/b"]
