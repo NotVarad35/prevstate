@@ -223,3 +223,65 @@ def test_full_dry_run_touches_nothing_and_lists_every_kind(tmp_path, monkeypatch
     assert all(a.startswith("[dry-run]") for a in rep["actions"])
     assert not (tmp_path / "prevstate").exists()          # nothing written to disk either
     assert "errors" not in rep, rep.get("errors")
+
+
+# ---- 3.5 autosave ----
+from prevstate import autosave as AS  # noqa: E402
+
+
+def _s(rect=(0, 0, 10, 10), title="a", url="https://x"):
+    return {"apps": [{"name": "a.exe", "rect": list(rect), "title": title}],
+            "terminals": [{"cwd": "/p", "venv": ""}], "chrome": {"tabs": [{"url": url}]}}
+
+
+def test_fingerprint_ignores_titles_but_sees_layout_changes():
+    base = AS.fingerprint(_s())
+    assert AS.fingerprint(_s(title="totally different title")) == base
+    assert AS.fingerprint(_s(rect=(1, 0, 10, 10))) != base
+    assert AS.fingerprint(_s(url="https://y")) != base
+
+
+def test_tick_saves_only_on_change_and_rotates(tmp_path, monkeypatch):
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    state = {"s": _s()}
+    col = lambda **k: dict(state["s"])
+    fp, p1 = AS.tick(None, keep=2, collect=col)
+    assert p1 and p1.exists()
+    fp2, p2 = AS.tick(fp, keep=2, collect=col)
+    assert p2 is None                                   # unchanged -> nothing written
+    import time
+    for i in range(3):                                  # three real changes, keep=2
+        time.sleep(1.1)
+        state["s"] = _s(rect=(i + 1, 0, 10, 10))
+        fp, p = AS.tick(fp, keep=2, collect=col)
+        assert p
+    assert len(AS.list_autosaves()) == 2
+
+
+def test_run_once_resumes_from_last_autosave_fingerprint(tmp_path, monkeypatch):
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    col = lambda **k: _s()
+    msgs = []
+    AS.run(once=True, say=msgs.append, collect=col)
+    AS.run(once=True, say=msgs.append, collect=col)     # fresh process, same layout: no second save
+    assert len(msgs) == 1 and len(AS.list_autosaves()) == 1
+
+
+def test_resolve_autosave_and_cli(tmp_path, monkeypatch, capsys):
+    from prevstate import cli, store
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    with pytest.raises(FileNotFoundError):
+        store.resolve("autosave")
+    monkeypatch.setattr(AS, "collect_snapshot", lambda **k: _s())
+    cli.main(["autosave", "--once"])
+    assert store.resolve("autosave").name.startswith("autosave-")
+    assert "autosaved" in capsys.readouterr().out
+    cli.main(["list"])
+    assert "autosaves: 1" in capsys.readouterr().out
+
+
+def test_interval_has_a_floor():
+    slept = []
+    AS.run(interval=1, once=False, say=lambda m: None, collect=lambda **k: _s(),
+           sleep=slept.append, stop=lambda: len(slept) >= 1)
+    assert slept == [30]

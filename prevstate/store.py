@@ -120,6 +120,11 @@ def resolve(name=None, profile=None):
     """Pick a snapshot path: profile > explicit name ('latest' or None = newest)."""
     if profile:
         return snapshot_dir() / profile_filename(profile)
+    if name == "autosave":  # newest crash-recovery autosave
+        found = sorted(snapshot_dir().glob("autosave-*.json"), reverse=True)
+        if not found:
+            raise FileNotFoundError("no autosaves yet - run `prevstate autosave`")
+        return found[0]
     if name and name != "latest":
         return snapshot_path(name)
     snaps = list_snapshots()

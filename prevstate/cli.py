@@ -44,6 +44,10 @@ def cmd_save(args):
 def cmd_list(_args):
     for p in store.list_snapshots():
         print(p.name)
+    from .autosave import list_autosaves
+    autos = list_autosaves()
+    if autos:
+        print(f"autosaves: {len(autos)} (restore newest with `restore autosave`)")
     profiles = store.list_profiles()
     if profiles:
         print("profiles: " + ", ".join(profiles))
@@ -58,6 +62,15 @@ def cmd_show(args):
     print("summary:", snap.get("summary", {}).get("auto", ""))
     if args.json:
         print(json.dumps(snap, indent=2)[:8000])
+
+
+def cmd_autosave(args):
+    from . import autosave
+    print(f"autosave every {max(30, args.interval)}s, keeping {args.keep}; Ctrl+C to stop", flush=True)
+    try:
+        autosave.run(interval=args.interval, keep=args.keep, once=args.once)
+    except KeyboardInterrupt:
+        print("stopped")
 
 
 def cmd_clap(_args):
@@ -107,7 +120,7 @@ def build_parser():
     sh.set_defaults(fn=cmd_show)
 
     r = sub.add_parser("restore", help="bring a snapshot back")
-    r.add_argument("name", nargs="?", default="latest", help="filename, or 'latest'")
+    r.add_argument("name", nargs="?", default="latest", help="filename, 'latest', or 'autosave'")
     r.add_argument("--profile", default=None)
     r.add_argument("--dry-run", action="store_true", help="print every action, change nothing")
     r.add_argument("--teardown", action="store_true",
@@ -119,6 +132,12 @@ def build_parser():
     r.add_argument("--no-terminals", action="store_true")
     r.add_argument("--no-move", action="store_true")
     r.set_defaults(fn=cmd_restore)
+
+    a = sub.add_parser("autosave", help="opt-in crash recovery: snapshot only when the layout changes")
+    a.add_argument("--interval", type=int, default=300, help="seconds between checks (min 30)")
+    a.add_argument("--keep", type=int, default=5, help="autosaves to keep")
+    a.add_argument("--once", action="store_true", help="check once and exit (for Task Scheduler)")
+    a.set_defaults(fn=cmd_autosave)
 
     c = sub.add_parser("clap", help="listen for claps, then run the configured action")
     c.set_defaults(fn=cmd_clap)
